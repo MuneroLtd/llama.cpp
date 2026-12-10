@@ -1,0 +1,63 @@
+# Fork CI: a CPU-only build of the fork's own surface (llama-server, llama-flashalign) plus a quick ctest subset.
+# This file's presence makes Forgejo read .forgejo/workflows/ and ignore the upstream .github/workflows/.
+# ISA: the runner (VM 603, --cpu host on r720) and the inference box are Ivy Bridge Xeons with AVX and F16C but no
+# AVX2, FMA or BMI2. GGML_NATIVE=OFF alone turns AVX2/FMA/BMI2 on (ggml/CMakeLists.txt, INS_ENB) and every CPU test
+# dies with SIGILL, so the baseline is pinned explicitly.
+# The ctest subset is the ggml-level unit tests from upstream's `main` label; left out are the tests that download a
+# model from Hugging Face (test-download-model and the tests needing it) or generate models first (generate/fp8/
+# speculative). CC/CXX are clang: the runner has Clang 18 and no g++ (homelab apps/ci-runner/host/pins.conf).
+name: build
+on:
+  push:
+    branches: [homelab]
+  pull_request:
+    branches: [homelab]
+  workflow_dispatch:
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  cpu:
+    runs-on: lab-ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF \
+            -DGGML_AVX=ON -DGGML_F16C=ON \
+            -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_BMI2=OFF \
+            -DLLAMA_OPENSSL=OFF \
+            -DLLAMA_BUILD_TESTS=ON
+
+      - name: Build
+        run: |
+          cmake --build build -j "$(nproc)" --target \
+            llama-server llama-flashalign test-backend-ops \
+            test-quantize-fns test-rope test-backend-tensor test-backend-sched \
+            test-opt test-barrier test-conv-1d test-col2im-1d test-gelu-quick
+
+      - name: Smoke
+        run: |
+          build/bin/llama-server --version
+          set +e
+          build/bin/llama-flashalign > flashalign.out 2>&1
+          rc=$?
+          set -e
+          cat flashalign.out
+          test "$rc" -eq 1
+          grep -q '^Usage: llama-flashalign --prompts-json' flashalign.out
+          python3 scripts/eval_server.py --help > /dev/null
+          python3 scripts/prepare_prompts.py --help > /dev/null
+
+      - name: Test
+        run: |
+          cd build
+          ctest --output-on-failure --timeout 900 \
+            -R '^(test-quantize-fns|test-rope|test-backend-tensor|test-backend-sched|test-opt|test-barrier|test-conv-1d|test-col2im-1d|test-gelu-quick)$'
