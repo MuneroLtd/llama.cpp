@@ -1,5 +1,5 @@
 # .sdlc/flow - how work reaches this repository's default branch
-flow: pr
+flow: direct
 tool: openproject
 tool_project: llama-cpp
 tool_owner: 8
