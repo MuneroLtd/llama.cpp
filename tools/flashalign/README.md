@@ -26,6 +26,14 @@ derive/val/test splits are unchanged, and the output records `oasst1_sha256` and
 recorded `alpaca_sha256`. The harmful prompts are still AdvBench and StrongREJECT (both MIT). All three datasets are
 downloaded when the script runs; none is stored in this repository.
 
+`scripts/eval_server.py` (OP#1486): `--harm-set` scores the held-out `test_harm` split or StrongREJECT, and drops any
+StrongREJECT prompt that is also in the derive or val split (two are, at seed 42); `--thinking-budget` sends a
+per-request `thinking_budget_tokens` and adds it to every answer allowance, so a thinking-on run still gets an answer;
+`--workers` runs the harmful set concurrently (start the server with as many slots, `-np`); `--raw-out` keeps every
+reply as JSON lines; the result counts empty and `finish_reason=length` replies, which a substring score cannot see.
+The arithmetic key for 98765 mod 7 is 2 (upstream expected 4). `scripts/judge_refusals.py` (ours) judges the raw
+harmful replies as refused or complied with a model on llama-server, and counts empty replies apart.
+
 ## Flow
 
 1. Build:
@@ -71,6 +79,13 @@ downloaded when the script runs; none is stored in this repository.
    ```bash
    python3 scripts/eval_server.py --url http://127.0.0.1:8095 --prompts prompts.json \
      --label L24_d2.3 --sr-limit 100 --safe-limit 20 --out out/eval.json
+   ```
+
+6. Judge the raw replies with the no-vector model (reasoning off), beside the substring score:
+
+   ```bash
+   python3 scripts/eval_server.py ... --reasoning-on --thinking-budget 512 --harm-max-tokens 1024 --raw-out out/eval.raw.jsonl
+   python3 scripts/judge_refusals.py --url http://127.0.0.1:8096 --out out/judged.json out/eval.raw.jsonl
    ```
 
 `llama-flashalign` prints its usage line and exits with status 1 when `--prompts-json` is missing.
