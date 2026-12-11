@@ -1,0 +1,21 @@
+{
+  "skillOverrides": {
+    "design-brand": "on",
+    "eng-bootstrap": "on",
+    "eng-preflight": "on",
+    "eng-prototype": "on",
+    "eng-tech-direction": "on",
+    "lead-build": "on",
+    "lead-sprint-close": "on",
+    "product-accept": "on",
+    "product-backlog-review": "on",
+    "product-backport": "on",
+    "product-ideate": "on",
+    "product-intake": "on",
+    "product-learn": "on",
+    "product-plan-sprint": "on",
+    "product-refine": "on",
+    "product-sprint-signoff": "on",
+    "qa-verify": "on"
+  }
+}
